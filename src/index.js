@@ -12,6 +12,7 @@ export { AcmeState };
 
 const CERT_LIFETIME_DAYS = 50;
 const ORDER_LIFETIME_DAYS = 7;
+const MAX_IDENTIFIERS = 50;
 
 // §6.7 — error type to HTTP status. Everything else is 400.
 const STATUS = { serverInternal: 500, userActionRequired: 403 };
@@ -271,6 +272,8 @@ async function newOrder(ctx) {
 
   if (!Array.isArray(identifiers) || !identifiers.length)
     throw new JwsError("malformed", "identifiers is required");
+  if (identifiers.length > MAX_IDENTIFIERS)
+    throw new JwsError("malformed", `At most ${MAX_IDENTIFIERS} identifiers per order`);
   for (const { type, value } of identifiers) {
     if (type !== "dns")
       throw new JwsError("unsupportedIdentifier", "Only dns identifiers are supported");
