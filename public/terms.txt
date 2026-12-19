@@ -1,0 +1,17 @@
+Puella Certificate Authority — Terms of Service
+
+1. Certificates issued by this CA are currently not publicly trusted. You must
+   install the root certificate yourself, and you must not present certificates
+   from this CA to clients that do not trust it.
+
+2. Certificates are issued for 50 days. The CA may refuse, revoke, or limit
+   issuance at any time, without notice.
+
+3. The CA is provided as-is, with no warranty of availability, correctness, or
+   fitness for any purpose. The operator is not liable for any loss arising
+   from its use.
+
+4. The operator may change these terms. Changes apply to new account
+   registrations; existing accounts are not re-prompted.
+
+By registering an account you agree to these terms.

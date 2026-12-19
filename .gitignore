@@ -1,0 +1,7 @@
+node_modules/
+.env.secrets
+ca-key.json
+*.pem
+# The root certificate is public and must ship as a static asset.
+!public/ca.pem
+.cloudflare/
