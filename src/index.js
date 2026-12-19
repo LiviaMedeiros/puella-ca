@@ -148,8 +148,12 @@ async function checkEab(ctx, eab, accountJwk, url) {
 
 // ------------------------------------------------------------- resources
 
-// §7.1.2 — account object.
-const accountObject = ({ status, contact }) => ({ status, contact: JSON.parse(contact) });
+// §7.1.2 — account object. `orders` is required, not optional.
+const accountObject = (ctx, { id, status, contact }) => ({
+  status,
+  contact: JSON.parse(contact),
+  orders: `${ctx.base}/account/${id}/orders`,
+});
 
 // §7.1.5 — challenge object.
 const challengeObject = (ctx, { type, id, status, token, error }) => ({
@@ -221,7 +225,7 @@ async function newAccount(ctx) {
   // §7.3.1 — an existing account for the same key returns 200, not a new account.
   const existing = await ctx.stub.getAccountByThumbprint(tp);
   if (existing)
-    return respond(ctx, accountObject(existing), 200, {
+    return respond(ctx, accountObject(ctx, existing), 200, {
       location: `${ctx.base}/account/${existing.id}`,
     });
   if (payload.onlyReturnExisting)
@@ -248,7 +252,7 @@ async function newAccount(ctx) {
     status: "valid",
   });
 
-  return respond(ctx, accountObject(account), 201, {
+  return respond(ctx, accountObject(ctx, account), 201, {
     location: `${ctx.base}/account/${account.id}`,
   });
 }
@@ -329,6 +333,18 @@ async function handleAuthz(ctx, id) {
   if (authz?.account_id !== account.id)
     throw new JwsError("unauthorized", "No such authorization");
   return respond(ctx, await authzObject(ctx, authz));
+}
+
+// §7.1.2.1 — order list for an account, fetched with POST-as-GET.
+async function handleOrders(ctx, id) {
+  const { jws, account } = await authenticate(ctx, `${ctx.base}/account/${id}/orders`, "kid");
+  if (jws.payloadRaw)
+    throw new JwsError("malformed", "Order list must be fetched with POST-as-GET");
+  if (account.id !== id)
+    throw new JwsError("unauthorized", "No such account");
+
+  const orders = await ctx.stub.listOrdersForAccount(id);
+  return respond(ctx, { orders: orders.map(({ id: oid }) => `${ctx.base}/order/${oid}`) });
 }
 
 // §7.5.1 — challenge resource. A POST here tells the server to validate.
@@ -539,6 +555,10 @@ export default {
       if (request.method === "POST") {
         if (ROUTES[path])
           return await ROUTES[path](ctx);
+
+        const accountOrders = path.match(/^\/account\/([A-Za-z0-9_-]+)\/orders$/);
+        if (accountOrders)
+          return await handleOrders(ctx, accountOrders[1]);
 
         const [, resource, id] = path.match(/^\/([a-z]+)\/([A-Za-z0-9_-]+)$/) ?? [];
         if (Object.hasOwn(RESOURCES, resource))

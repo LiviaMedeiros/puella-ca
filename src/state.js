@@ -84,10 +84,15 @@ export class AcmeState extends DurableObject {
   }
 
   getAccountByThumbprint(thumbprint) {
-    return (
-      this.sql.exec("SELECT * FROM accounts WHERE thumbprint = ?", thumbprint).toArray()[0] ??
-      null
-    );
+    return this.sql.exec("SELECT * FROM accounts WHERE thumbprint = ?", thumbprint).toArray()[0] ?? null;
+  }
+
+  // §7.1.2.1 — order list for an account.
+  listOrdersForAccount(accountId) {
+    return this.sql.exec(
+      "SELECT id FROM orders WHERE account_id = ? ORDER BY created_at DESC LIMIT 100",
+      accountId,
+    ).toArray();
   }
 
   // §7.1.3
