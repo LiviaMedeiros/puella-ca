@@ -412,6 +412,8 @@ async function handleFinalize(ctx, id) {
     throw new JwsError("orderNotReady", "Order is already finalized");
   if (order.status !== "ready")
     throw new JwsError("orderNotReady", `Order is ${order.status}, not ready to finalize`);
+  if (order.expires_at < now())
+    throw new JwsError("orderNotReady", "Order has expired");
 
   const { csr: csrB64 } = jws.payload ?? {};
   if (typeof csrB64 !== "string")
