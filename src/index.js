@@ -25,6 +25,11 @@ const iso = (ms) => Temporal.Instant.fromEpochMilliseconds(ms).toString();
 const caKeyJson = ({ CA_KEY_JWK_1, CA_KEY_JWK_2, CA_KEY_JWK_3, CA_KEY_JWK_4 }) =>
   [CA_KEY_JWK_1, CA_KEY_JWK_2, CA_KEY_JWK_3, CA_KEY_JWK_4].filter(Boolean).join("");
 
+// Importing a ~10 kB JWK costs real CPU against the 10 ms budget, and the key
+// only changes when the secret does. Cache it per isolate.
+let caKey;
+const getCaKey = async (env) => (caKey ??= await loadCaKey(caKeyJson(env), env.CA_ALG));
+
 // ------------------------------------------------------------- responses
 
 // §6.5 — Replay-Nonce on every response.
@@ -433,7 +438,7 @@ async function handleFinalize(ctx, id) {
   if (wanted.length !== got.length || wanted.some((v, i) => v !== got[i]))
     throw new JwsError("badCSR", "CSR subjectAltName does not match the order identifiers");
 
-  const { alg, key, keyId } = await loadCaKey(caKeyJson(ctx.env), ctx.env.CA_ALG);
+  const { alg, key, keyId } = await getCaKey(ctx.env);
   const issuedAt = now();
 
   const der = await buildCertificate({
