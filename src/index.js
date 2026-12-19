@@ -14,6 +14,21 @@ const CERT_LIFETIME_DAYS = 50;
 const ORDER_LIFETIME_DAYS = 7;
 const MAX_IDENTIFIERS = 50;
 
+// §7.1.1 — the directory advertises every endpoint URL and the spec
+const PATHS = {
+  contract: "contract",
+  newNonce: "new-nonce",
+  newAccount: "new-account",
+  newOrder: "new-order",
+  revokeCert: "revoke-cert",
+  account: "account",
+  authz: "authz",
+  chall: "chall",
+  finalize: "finalize",
+  order: "order",
+  cert: "cert",
+};
+
 // §6.7 — error type to HTTP status. Everything else is 400.
 const STATUS = { serverInternal: 500, userActionRequired: 403 };
 
@@ -41,7 +56,7 @@ async function respond(ctx, body, status = 200, headers = {}) {
       "content-type": "application/json",
       "replay-nonce": await ctx.stub.newNonce(),
       "cache-control": "no-store",
-      link: `<${ctx.base}/directory>;rel="index"`,
+      link: `<${ctx.base}/${PATHS.contract}>;rel="index"`,
       ...headers,
     },
   });
@@ -158,13 +173,13 @@ async function checkEab(ctx, eab, accountJwk, url) {
 const accountObject = (ctx, { id, status, contact }) => ({
   status,
   contact: JSON.parse(contact),
-  orders: `${ctx.base}/account/${id}/orders`,
+  orders: `${ctx.base}/${PATHS.account}/${id}/orders`,
 });
 
 // §7.1.5 — challenge object.
 const challengeObject = (ctx, { type, id, status, token, error }) => ({
   type,
-  url: `${ctx.base}/chall/${id}`,
+  url: `${ctx.base}/${PATHS.chall}/${id}`,
   status,
   token,
   ...(error && { error: JSON.parse(error) }),
@@ -186,19 +201,19 @@ const orderObject = (ctx, { id, status, expires_at, identifiers, authz_ids, cert
   status,
   expires: iso(expires_at),
   identifiers: JSON.parse(identifiers),
-  authorizations: JSON.parse(authz_ids).map((a) => `${ctx.base}/authz/${a}`),
-  finalize: `${ctx.base}/finalize/${id}`,
-  ...(cert_id && { certificate: `${ctx.base}/cert/${cert_id}` }),
+  authorizations: JSON.parse(authz_ids).map((a) => `${ctx.base}/${PATHS.authz}/${a}`),
+  finalize: `${ctx.base}/${PATHS.finalize}/${id}`,
+  ...(cert_id && { certificate: `${ctx.base}/${PATHS.cert}/${cert_id}` }),
 });
 
 // -------------------------------------------------------------- handlers
 
 // §7.1.1 — directory object.
 const directory = (ctx) => ({
-  newNonce: `${ctx.base}/new-nonce`,
-  newAccount: `${ctx.base}/new-account`,
-  newOrder: `${ctx.base}/new-order`,
-  revokeCert: `${ctx.base}/revoke-cert`,
+  newNonce: `${ctx.base}/${PATHS.newNonce}`,
+  newAccount: `${ctx.base}/${PATHS.newAccount}`,
+  newOrder: `${ctx.base}/${PATHS.newOrder}`,
+  revokeCert: `${ctx.base}/${PATHS.revokeCert}`,
   meta: {
     termsOfService: ctx.env.TERMS_URL,
     website: ctx.env.CA_CERT_URL,
@@ -215,13 +230,13 @@ const newNonce = async (ctx) =>
     headers: {
       "replay-nonce": await ctx.stub.newNonce(),
       "cache-control": "no-store",
-      link: `<${ctx.base}/directory>;rel="index"`,
+      link: `<${ctx.base}/${PATHS.contract}>;rel="index"`,
     },
   });
 
 // §7.3 — newAccount.
 async function newAccount(ctx) {
-  const url = `${ctx.base}/new-account`;
+  const url = `${ctx.base}/${PATHS.newAccount}`;
   const { jws } = await authenticate(ctx, url, "jwk");
   const { jwk } = jws;
   // A default only covers undefined, and an empty payload parses to null.
@@ -232,7 +247,7 @@ async function newAccount(ctx) {
   const existing = await ctx.stub.getAccountByThumbprint(tp);
   if (existing)
     return respond(ctx, accountObject(ctx, existing), 200, {
-      location: `${ctx.base}/account/${existing.id}`,
+      location: `${ctx.base}/${PATHS.account}/${existing.id}`,
     });
   if (payload.onlyReturnExisting)
     throw new JwsError("accountDoesNotExist", "No account exists for this key");
@@ -259,7 +274,7 @@ async function newAccount(ctx) {
   });
 
   return respond(ctx, accountObject(ctx, account), 201, {
-    location: `${ctx.base}/account/${account.id}`,
+    location: `${ctx.base}/${PATHS.account}/${account.id}`,
   });
 }
 
@@ -272,7 +287,7 @@ const isValidDnsName = (v) => {
 
 // §7.4 — newOrder.
 async function newOrder(ctx) {
-  const { jws, account } = await authenticate(ctx, `${ctx.base}/new-order`, "kid");
+  const { jws, account } = await authenticate(ctx, `${ctx.base}/${PATHS.newOrder}`, "kid");
   const { identifiers } = jws.payload ?? {};
 
   if (!Array.isArray(identifiers) || !identifiers.length)
@@ -328,12 +343,12 @@ async function newOrder(ctx) {
     expires_at,
   });
 
-  return respond(ctx, orderObject(ctx, order), 201, { location: `${ctx.base}/order/${id}` });
+  return respond(ctx, orderObject(ctx, order), 201, { location: `${ctx.base}/${PATHS.order}/${id}` });
 }
 
 // §7.5 — authorization resource, fetched with POST-as-GET (§6.3).
 async function handleAuthz(ctx, id) {
-  const { jws, account } = await authenticate(ctx, `${ctx.base}/authz/${id}`, "kid");
+  const { jws, account } = await authenticate(ctx, `${ctx.base}/${PATHS.authz}/${id}`, "kid");
   if (jws.payloadRaw)
     throw new JwsError("malformed", "Authorization must be fetched with POST-as-GET");
 
@@ -345,19 +360,19 @@ async function handleAuthz(ctx, id) {
 
 // §7.1.2.1 — order list for an account, fetched with POST-as-GET.
 async function handleOrders(ctx, id) {
-  const { jws, account } = await authenticate(ctx, `${ctx.base}/account/${id}/orders`, "kid");
+  const { jws, account } = await authenticate(ctx, `${ctx.base}/${PATHS.account}/${id}/orders`, "kid");
   if (jws.payloadRaw)
     throw new JwsError("malformed", "Order list must be fetched with POST-as-GET");
   if (account.id !== id)
     throw new JwsError("unauthorized", "No such account");
 
   const orders = await ctx.stub.listOrdersForAccount(id);
-  return respond(ctx, { orders: orders.map(({ id: oid }) => `${ctx.base}/order/${oid}`) });
+  return respond(ctx, { orders: orders.map(({ id: oid }) => `${ctx.base}/${PATHS.order}/${oid}`) });
 }
 
 // §7.5.1 — challenge resource. A POST here tells the server to validate.
 async function handleChallenge(ctx, id) {
-  const { account } = await authenticate(ctx, `${ctx.base}/chall/${id}`, "kid");
+  const { account } = await authenticate(ctx, `${ctx.base}/${PATHS.chall}/${id}`, "kid");
 
   const challenge = await ctx.stub.getChallenge(id);
   const authz = challenge && (await ctx.stub.getAuthz(challenge.authz_id));
@@ -399,7 +414,7 @@ async function handleChallenge(ctx, id) {
     await ctx.stub.setOrderStatus(authz.order_id, "ready");
 
   return respond(ctx, challengeObject(ctx, await ctx.stub.getChallenge(id)), 200, {
-    link: `<${ctx.base}/authz/${authz.id}>;rel="up"`,
+    link: `<${ctx.base}/${PATHS.authz}/${authz.id}>;rel="up"`,
   });
 }
 
@@ -408,7 +423,7 @@ const certIdFor = async (der) =>
 
 // §7.4 — finalize. The CSR's subjectAltName must match the order identifiers.
 async function handleFinalize(ctx, id) {
-  const { jws, account } = await authenticate(ctx, `${ctx.base}/finalize/${id}`, "kid");
+  const { jws, account } = await authenticate(ctx, `${ctx.base}/${PATHS.finalize}/${id}`, "kid");
 
   const order = await ctx.stub.getOrder(id);
   if (order?.account_id !== account.id)
@@ -461,13 +476,13 @@ async function handleFinalize(ctx, id) {
   await ctx.stub.setOrderCert(order.id, certId);
 
   return respond(ctx, orderObject(ctx, await ctx.stub.getOrder(order.id)), 200, {
-    location: `${ctx.base}/order/${order.id}`,
+    location: `${ctx.base}/${PATHS.order}/${order.id}`,
   });
 }
 
 // §7.4 — order resource, fetched with POST-as-GET.
 async function handleOrder(ctx, id) {
-  const { jws, account } = await authenticate(ctx, `${ctx.base}/order/${id}`, "kid");
+  const { jws, account } = await authenticate(ctx, `${ctx.base}/${PATHS.order}/${id}`, "kid");
   if (jws.payloadRaw)
     throw new JwsError("malformed", "Order must be fetched with POST-as-GET");
 
@@ -479,7 +494,7 @@ async function handleOrder(ctx, id) {
 
 // §7.4.2 — certificate download, POST-as-GET, PEM chain.
 async function handleCert(ctx, id) {
-  const { jws, account } = await authenticate(ctx, `${ctx.base}/cert/${id}`, "kid");
+  const { jws, account } = await authenticate(ctx, `${ctx.base}/${PATHS.cert}/${id}`, "kid");
   if (jws.payloadRaw)
     throw new JwsError("malformed", "Certificate must be fetched with POST-as-GET");
 
@@ -494,7 +509,7 @@ async function handleCert(ctx, id) {
       "content-type": "application/pem-certificate-chain",
       "replay-nonce": await ctx.stub.newNonce(),
       "cache-control": "no-store",
-      link: `<${ctx.base}/directory>;rel="index"`,
+      link: `<${ctx.base}/${PATHS.contract}>;rel="index"`,
     },
   });
 }
@@ -502,7 +517,7 @@ async function handleCert(ctx, id) {
 // §7.6 — revokeCert. Only revocation signed by the issuing account is accepted;
 // revocation signed with the certificate's own key is not implemented.
 async function revokeCert(ctx) {
-  const { jws, account } = await authenticate(ctx, `${ctx.base}/revoke-cert`, "either");
+  const { jws, account } = await authenticate(ctx, `${ctx.base}/${PATHS.revokeCert}`, "either");
 
   const { certificate } = jws.payload ?? {};
   if (typeof certificate !== "string")
@@ -527,9 +542,9 @@ async function revokeCert(ctx) {
 // ---------------------------------------------------------------- router
 
 const ROUTES = {
-  "/new-account": newAccount, // §7.3
-  "/new-order": newOrder, // §7.4
-  "/revoke-cert": revokeCert, // §7.6
+  [PATHS.newAccount]: newAccount, // §7.3
+  [PATHS.newOrder]: newOrder, // §7.4
+  [PATHS.revokeCert]: revokeCert, // §7.6
 };
 
 const RESOURCES = {
@@ -543,7 +558,7 @@ const RESOURCES = {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const path = url.pathname.replace(/\/+$/, "") || "/";
+    const path = url.pathname.replace(/^\/+|\/+$/g, "") || "/";
     const ctx = { env, stub: env.ACME_STATE.get(env.ACME_STATE.idFromName("ca")), base: url.origin, request };
 
     let res;
@@ -567,32 +582,32 @@ async function route(ctx, path) {
   const { request } = ctx;
 
   if (request.method === "GET") {
-    if (path === "/directory")
+    if (path === PATHS.contract)
       return await respond(ctx, directory(ctx)); // §7.1.1
     // /ca.pem and /terms.txt are static assets served before the Worker runs.
-    if (path === "/ca.pem" || path === "/terms.txt")
-      return new Response(`public${path} was not deployed as a static asset. Redeploy.\n`, {
+    if (path === "ca.pem" || path === "terms.txt")
+      return new Response(`public/${path} was not deployed as a static asset. Redeploy.\n`, {
         status: 500,
         headers: { "content-type": "text/plain; charset=utf-8" },
       });
   }
 
   // §7.2
-  if (path === "/new-nonce" && (request.method === "GET" || request.method === "HEAD"))
+  if (path === PATHS.newNonce && (request.method === "GET" || request.method === "HEAD"))
     return await newNonce(ctx);
 
   if (request.method === "POST") {
     if (ROUTES[path])
       return await ROUTES[path](ctx);
 
-    const accountOrders = path.match(/^\/account\/([A-Za-z0-9_-]+)\/orders$/);
+    const accountOrders = path.match(new RegExp(`^${PATHS.account}/([A-Za-z0-9_-]+)/orders$`));
     if (accountOrders)
       return await handleOrders(ctx, accountOrders[1]);
 
-    const [, resource, id] = path.match(/^\/([a-z]+)\/([A-Za-z0-9_-]+)$/) ?? [];
+    const [, resource, id] = path.match(/^([a-z]+)\/([A-Za-z0-9_-]+)$/) ?? [];
     if (Object.hasOwn(RESOURCES, resource))
       return await RESOURCES[resource](ctx, id);
   }
 
-  return await problem(ctx, "malformed", `No such resource: ${path}`, 404);
+  return await problem(ctx, "malformed", `No such resource: /${path}`, 404);
 }

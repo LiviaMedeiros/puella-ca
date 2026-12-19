@@ -47,7 +47,7 @@ registration that does not carry `"termsOfServiceAgreed": true` with a
 ## Issuing a certificate
 
 ```bash
-acme.sh --server https://acme.magi-reco.com/directory --issue -d example.com
+acme.sh --server https://acme.magi-reco.com/contract --issue -d example.com
 # Or use ngx-acme, certbot, lego, etc.
 # DNS-01 challenge and wildcard certificates are supported as well
 ```
