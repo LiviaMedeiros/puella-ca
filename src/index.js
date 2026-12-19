@@ -536,41 +536,53 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
     const ctx = { env, stub: env.ACME_STATE.get(env.ACME_STATE.idFromName("ca")), base: url.origin, request };
 
+    let res;
     try {
-      if (request.method === "GET") {
-        if (path === "/directory") return await respond(ctx, directory(ctx)); // §7.1.1
-        // /ca.pem and /terms.txt are static assets served before the Worker
-        // runs. Reaching this branch means the asset was not uploaded.
-        if (path === "/ca.pem" || path === "/terms.txt")
-          return new Response(
-            `public${path} was not deployed as a static asset. Redeploy.\n`,
-            { status: 500, headers: { "content-type": "text/plain; charset=utf-8" } },
-          );
-      }
-
-      // §7.2
-      if (path === "/new-nonce" && (request.method === "GET" || request.method === "HEAD"))
-        return await newNonce(ctx);
-
-      if (request.method === "POST") {
-        if (ROUTES[path])
-          return await ROUTES[path](ctx);
-
-        const accountOrders = path.match(/^\/account\/([A-Za-z0-9_-]+)\/orders$/);
-        if (accountOrders)
-          return await handleOrders(ctx, accountOrders[1]);
-
-        const [, resource, id] = path.match(/^\/([a-z]+)\/([A-Za-z0-9_-]+)$/) ?? [];
-        if (Object.hasOwn(RESOURCES, resource))
-          return await RESOURCES[resource](ctx, id);
-      }
-
-      return await problem(ctx, "malformed", `No such resource: ${path}`, 404);
+      res = await route(ctx, path);
     } catch (e) {
-      if (e instanceof JwsError)
-        return await problem(ctx, e.type, e.message, STATUS[e.type] ?? 400);
-      console.error("unhandled", e);
-      return await problem(ctx, "serverInternal", e.message ?? "Internal error", 500);
+      if (e instanceof JwsError) {
+        console.log(`acme ${request.method} ${path} ${e.type}: ${e.message}`);
+        res = await problem(ctx, e.type, e.message, STATUS[e.type] ?? 400);
+      } else {
+        console.error("unhandled", e);
+        res = await problem(ctx, "serverInternal", e.message ?? "Internal error", 500);
+      }
     }
+    console.log(`acme ${request.method} ${path} ${res.status}`);
+    return res;
   },
 };
+
+async function route(ctx, path) {
+  const { request } = ctx;
+
+  if (request.method === "GET") {
+    if (path === "/directory")
+      return await respond(ctx, directory(ctx)); // §7.1.1
+    // /ca.pem and /terms.txt are static assets served before the Worker runs.
+    if (path === "/ca.pem" || path === "/terms.txt")
+      return new Response(`public${path} was not deployed as a static asset. Redeploy.\n`, {
+        status: 500,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      });
+  }
+
+  // §7.2
+  if (path === "/new-nonce" && (request.method === "GET" || request.method === "HEAD"))
+    return await newNonce(ctx);
+
+  if (request.method === "POST") {
+    if (ROUTES[path])
+      return await ROUTES[path](ctx);
+
+    const accountOrders = path.match(/^\/account\/([A-Za-z0-9_-]+)\/orders$/);
+    if (accountOrders)
+      return await handleOrders(ctx, accountOrders[1]);
+
+    const [, resource, id] = path.match(/^\/([a-z]+)\/([A-Za-z0-9_-]+)$/) ?? [];
+    if (Object.hasOwn(RESOURCES, resource))
+      return await RESOURCES[resource](ctx, id);
+  }
+
+  return await problem(ctx, "malformed", `No such resource: ${path}`, 404);
+}
