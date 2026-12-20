@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e12" media="(prefers-color-scheme: dark)">
+
+<title>{{CA_NAME}} — ACME certificate authority</title>
+<meta name="description" content="{{CA_NAME}} is an ACME (RFC 8555) certificate authority. It issues certificates signed with {{ALG}}.">
+<meta name="application-name" content="{{CA_NAME}}">
+<meta name="author" content="{{ORG}}">
+<meta name="robots" content="index, follow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="format-detection" content="telephone=no">
+
+<link rel="canonical" href="{{BASE}}/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b5bd6'/%3E%3Ccircle cx='16' cy='13' r='5' fill='%23fff'/%3E%3Cpath d='M13 17h6l2 9h-10z' fill='%23fff'/%3E%3C/svg%3E">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{CA_NAME}}">
+<meta property="og:title" content="{{CA_NAME}} — ACME certificate authority">
+<meta property="og:description" content="An ACME (RFC 8555) certificate authority, signing with {{ALG}}.">
+<meta property="og:url" content="{{BASE}}/">
+
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="{{CA_NAME}}">
+<meta name="twitter:description" content="An ACME (RFC 8555) certificate authority, signing with {{ALG}}.">
+
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fbfbfd; --fg: #16161a; --muted: #6b6b76;
+    --line: #e4e4ea; --accent: #5b5bd6; --code-bg: #f1f1f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e0e12; --fg: #e9e9ef; --muted: #9494a3;
+      --line: #24242e; --accent: #a5a5ff; --code-bg: #1a1a22;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    padding: 3rem 1.5rem; background: var(--bg); color: var(--fg);
+    font: 16px/1.65 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { width: 100%; max-width: 34rem; }
+  h1 { font-size: 1.75rem; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 .35rem; }
+  .lede { color: var(--muted); margin: 0 0 2.25rem; }
+  .row {
+    display: flex; align-items: baseline; gap: 1rem;
+    padding: .85rem 0; border-top: 1px solid var(--line);
+  }
+  .row:last-of-type { border-bottom: 1px solid var(--line); }
+  .label {
+    flex: 0 0 7.5rem; font-size: .78rem; text-transform: uppercase;
+    letter-spacing: .07em; color: var(--muted);
+  }
+  .value { flex: 1; min-width: 0; }
+  .value .note { color: var(--muted); }
+  code {
+    font: .875rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--code-bg); padding: .2rem .45rem;
+    border-radius: 5px; word-break: break-all;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button {
+    font: inherit; font-size: .75rem; color: var(--muted); background: none;
+    border: 1px solid var(--line); border-radius: 5px;
+    padding: .15rem .5rem; cursor: pointer; margin-left: .5rem;
+  }
+  button:hover { color: var(--fg); border-color: var(--muted); }
+  footer { margin-top: 2.25rem; font-size: .85rem; color: var(--muted); }
+</style>
+
+<script>
+  addEventListener("DOMContentLoaded", () => {
+    document.getElementById("copy").addEventListener("click", async ({ currentTarget }) => {
+      await navigator.clipboard.writeText(document.getElementById("dir").textContent);
+      currentTarget.textContent = "copied";
+      setTimeout(() => (currentTarget.textContent = "copy"), 1200);
+    });
+  });
+</script>
+</head>
+<body>
+<main>
+  <h1>{{CA_NAME}}</h1>
+  <p class="lede">An ACME certificate authority running on Cloudflare Workers.</p>
+
+  <div class="row">
+    <span class="label">Directory</span>
+    <span class="value">
+      <code id="dir">{{DIRECTORY}}</code><button id="copy" type="button">copy</button>
+    </span>
+  </div>
+  <div class="row">
+    <span class="label">Root</span>
+    <span class="value"><a href="{{CA_PEM}}">{{CA_PEM}}</a></span>
+  </div>
+  <div class="row">
+    <span class="label">Terms</span>
+    <span class="value"><a href="{{TERMS}}">{{TERMS}}</a></span>
+  </div>
+  <div class="row">
+    <span class="label">Signing</span>
+    <span class="value">{{ALG}} <span class="note">(FIPS 204)</span></span>
+  </div>
+  <div class="row">
+    <span class="label">Validity</span>
+    <span class="value">{{VALIDITY}}</span>
+  </div>
+  <div class="row">
+    <span class="label">Organization</span>
+    <span class="value">{{ORG}}</span>
+  </div>
+
+  <footer><a target="_blank" href="https://github.com/LiviaMedeiros/puella-ca">Source</a></footer>
+</main>
+</body>
+</html>

@@ -7,6 +7,7 @@ import { AcmeState, randomId } from "./state.js";
 import { verifyJws, JwsError, b64uDecode, b64uEncode, thumbprint } from "./jws.js";
 import { parseCsr, buildCertificate, loadCaKey, name, toPem } from "./x509.js";
 import { validateHttp01, validateDns01 } from "./validate.js";
+import landingHtml from "./landing.html";
 
 export { AcmeState };
 
@@ -27,6 +28,10 @@ const PATHS = {
   finalize: "finalize",
   order: "order",
   cert: "cert",
+  STATIC: {
+    caPem: "ca.pem",
+    terms: "terms.txt",
+  },
 };
 
 // §6.7 — error type to HTTP status. Everything else is 400.
@@ -555,27 +560,27 @@ const RESOURCES = {
   cert: handleCert, // §7.4.2
 };
 
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    const path = url.pathname.replace(/^\/+|\/+$/g, "") || "/";
-    const ctx = { env, stub: env.ACME_STATE.get(env.ACME_STATE.idFromName("ca")), base: url.origin, request };
+const landing = (ctx) => {
+  const vars = {
+    BASE: ctx.base,
+    CA_NAME: ctx.env.CA_NAME,
+    ORG: ctx.env.CA_ORG,
+    ALG: ctx.env.CA_ALG,
+    VALIDITY: `${CERT_LIFETIME_DAYS} days`,
+    DIRECTORY: `${ctx.base}/${PATHS.contract}`,
+    CA_PEM: `${ctx.base}/${PATHS.STATIC.caPem}`,
+    TERMS: `${ctx.base}/${PATHS.STATIC.terms}`,
+  };
 
-    let res;
-    try {
-      res = await route(ctx, path);
-    } catch (e) {
-      if (e instanceof JwsError) {
-        console.log(`acme ${request.method} ${path} ${e.type}: ${e.message}`);
-        res = await problem(ctx, e.type, e.message, STATUS[e.type] ?? 400);
-      } else {
-        console.error("unhandled", e);
-        res = await problem(ctx, "serverInternal", e.message ?? "Internal error", 500);
-      }
-    }
-    console.log(`acme ${request.method} ${path} ${res.status}`);
-    return res;
-  },
+  return new Response(
+    landingHtml.replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key] ?? ""),
+    {
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "public, max-age=300",
+      },
+    },
+  );
 };
 
 async function route(ctx, path) {
@@ -584,9 +589,11 @@ async function route(ctx, path) {
   if (request.method === "GET") {
     if (path === PATHS.contract)
       return await respond(ctx, directory(ctx)); // §7.1.1
+    if (path === "")
+      return landing(ctx);
     // /ca.pem and /terms.txt are static assets served before the Worker runs.
-    if (path === "ca.pem" || path === "terms.txt")
-      return new Response(`public/${path} was not deployed as a static asset. Redeploy.\n`, {
+    if (Object.values(PATHS.STATIC).includes(path))
+      return new Response(`public/${path} was not deployed as a static asset.\n`, {
         status: 500,
         headers: { "content-type": "text/plain; charset=utf-8" },
       });
@@ -611,3 +618,26 @@ async function route(ctx, path) {
 
   return await problem(ctx, "malformed", `No such resource: /${path}`, 404);
 }
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/^\/+|\/+$/g, "");
+    const ctx = { env, stub: env.ACME_STATE.get(env.ACME_STATE.idFromName("ca")), base: url.origin, request };
+
+    let res;
+    try {
+      res = await route(ctx, path);
+    } catch (e) {
+      if (e instanceof JwsError) {
+        console.log(`acme ${request.method} ${path} ${e.type}: ${e.message}`);
+        res = await problem(ctx, e.type, e.message, STATUS[e.type] ?? 400);
+      } else {
+        console.error("unhandled", e);
+        res = await problem(ctx, "serverInternal", e.message ?? "Internal error", 500);
+      }
+    }
+    console.log(`acme ${request.method} ${path} ${res.status}`);
+    return res;
+  },
+};
