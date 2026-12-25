@@ -75,10 +75,67 @@
   }
   button:hover { color: var(--fg); border-color: var(--muted); }
   footer { margin-top: 2.25rem; font-size: .85rem; color: var(--muted); }
+
+  @keyframes reveal { from { stroke-dashoffset: var(--len, 1000); opacity: 0.15; } to { stroke-dashoffset: 0; opacity: 1; } }
+  @keyframes puella { 0%, 100% { transform: scale(1); filter: brightness(1); } 50% { transform: scale(1.015); filter: brightness(1.15); } }
+  svg { display: block; width: min(40vmin, 350px); height: min(40vmin, 350px); overflow: visible; border: none; margin: auto; }
+  svg .drawable { fill: none; stroke: #a855f7; stroke-width: 8; stroke-dasharray: var(--len, 1000); stroke-dashoffset: var(--len, 1000); animation: reveal 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards; animation-delay: var(--delay, 0s); }
+  svg .round { stroke-linecap: round; }
+  svg .diamond { stroke-linejoin: round; }
+  svg #puella-shapes { transform-origin: 0 0; animation: puella 8s ease-in-out infinite; }
 </style>
 
 <script>
+  function puella() {
+    const svg = document.getElementById("puella");
+    const NS = svg.namespaceURI;
+    svg.replaceChildren();
+
+    const R = 50;
+    const rInner = R, rCenter = R / 2;
+    const dDiamond = 2 * R, hDiamond = R / 2;
+    const xSideEnd = R * (2 + Math.sqrt(3) / 2);
+    const ySideEnd = R / 2;
+    const rOuter = Math.hypot(xSideEnd, ySideEnd);
+    const xOuterTop = R / 2;
+    const yOuterTop = Math.sqrt(rOuter ** 2 - xOuterTop ** 2);
+    const rMid = Math.hypot(dDiamond, hDiamond);
+    const xMidEnd = (rMid ** 2 - rInner ** 2 + dDiamond ** 2) / (2 * dDiamond);
+    const yMidEnd = Math.sqrt(rMid ** 2 - xMidEnd ** 2);
+    const rAxis = 3 * R;
+
+    const shapes = document.createElementNS(NS, "g");
+    shapes.id = "puella-shapes";
+    svg.append(shapes);
+
+    const add = (tag, attrs, delay, cls = "") => {
+      const node = document.createElementNS(NS, tag);
+      Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+      node.setAttribute("class", `drawable ${cls}`);
+      node.style.setProperty("--delay", `${delay}s`);
+      shapes.append(node);
+    };
+    [
+      [-rAxis, -(dDiamond + hDiamond), "round"],
+      [rAxis, dDiamond + hDiamond, "round"],
+      [-(dDiamond - hDiamond), -rCenter, ""],
+      [dDiamond - hDiamond, rCenter, ""]
+    ].forEach(([a, b, cls]) => {
+      add("line", { x1: 0, y1: a, x2: 0, y2: b }, 0.95, cls);
+      add("line", { x1: a, y1: 0, x2: b, y2: 0 }, 0.95, cls);
+    });
+    [[-1, -1, 0], [1, -1, 1], [-1, 1, 1], [1, 1, 0]].forEach(([sx, sy, sweep]) => {
+      add("path", { d: `M ${sx * xOuterTop} ${sy * dDiamond} A ${rMid} ${rMid} 0 0 ${sweep} ${sx * xMidEnd} ${sy * yMidEnd}` }, 0.75);
+      add("path", { d: `M ${sx * xOuterTop} ${sy * yOuterTop} A ${rOuter} ${rOuter} 0 0 ${sweep} ${sx * xSideEnd} ${sy * ySideEnd}` }, 0.45, "round");
+    });
+    [[-1, 1], [1, 0]].forEach(([sx, sweep]) => add("path", { d: `M ${sx * xSideEnd} ${-ySideEnd} A ${rInner} ${rInner} 0 1 ${sweep} ${sx * xSideEnd} ${ySideEnd}` }, 0.25, "round") );
+    [[rCenter, 0], [rInner, 0.1]].forEach(([r, delay]) => add("circle", { cx: 0, cy: 0, r }, delay, "round"));
+    [[0, -dDiamond, 1, 1], [0, dDiamond, 1, -1], [-dDiamond, 0, 1, 1], [dDiamond, 0, -1, 1]].forEach(([cx, cy, sx, sy]) => add("polygon", { points: `${cx},${cy-sy*hDiamond} ${cx+sx*hDiamond},${cy} ${cx},${cy+sy*hDiamond} ${cx-sx*hDiamond},${cy}` }, 0.6, "round diamond"));
+    svg.querySelectorAll(".drawable").forEach((shape) => typeof shape.getTotalLength === "function" && shape.style.setProperty("--len", Math.ceil(shape.getTotalLength())));
+  }
+
   addEventListener("DOMContentLoaded", () => {
+    setTimeout(puella, 1000);
     document.getElementById("copy").addEventListener("click", async ({ currentTarget }) => {
       await navigator.clipboard.writeText(document.getElementById("dir").textContent);
       currentTarget.textContent = "copied";
@@ -89,6 +146,8 @@
 </head>
 <body>
 <main>
+  <svg id="puella" viewBox="-170 -170 340 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{{CA_NAME}} logo"></svg>
+
   <h1>{{CA_NAME}}</h1>
   <p class="lede">An ACME certificate authority running on Cloudflare Workers.</p>
 
